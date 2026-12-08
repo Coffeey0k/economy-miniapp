@@ -1,0 +1,23 @@
+name: LDCoin 2.0 checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Compile Python files
+        run: python -m compileall -q backend/app backend/migrations
+      - name: Run tests
+        env:
+          PYTHONPATH: backend
+          DATABASE_URL: sqlite:///./ci-test.db
+        run: pytest -q backend/tests
