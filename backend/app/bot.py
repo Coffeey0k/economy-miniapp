@@ -1,5 +1,6 @@
 import asyncio
 from aiogram import Bot, Dispatcher, F
+from aiogram.exceptions import TelegramUnauthorizedError
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
 from .config import settings
@@ -77,6 +78,14 @@ async def main():
     if not settings.bot_token:
         raise RuntimeError("BOT_TOKEN не задан в .env")
     bot = Bot(settings.bot_token)
+    try:
+        identity = await bot.get_me()
+    except TelegramUnauthorizedError as exc:
+        await bot.session.close()
+        raise RuntimeError(
+            "Telegram rejected BOT_TOKEN. Set a valid token from @BotFather in the Render environment, then redeploy."
+        ) from exc
+    print(f"LDCoin bot authorized: @{identity.username} (id={identity.id})", flush=True)
     await dp.start_polling(bot)
 
 if __name__ == "__main__":
