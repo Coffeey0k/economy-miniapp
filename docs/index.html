@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#f5f2fa" />
+  <title>LDCoin</title>
+  <link rel="stylesheet" href="./assets/style.css" />
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">L</span><span>LDCoin</span></div>
+      <nav>
+        <button class="nav active" data-section="home">⌂ <span>Главная</span></button>
+        <button class="nav" data-section="profile">◉ <span>Профиль</span></button>
+        <button class="nav" data-section="inventory">▦ <span>Инвентарь</span></button>
+        <button class="nav" data-section="pets">♧ <span>Питомцы</span></button>
+        <button class="nav" data-section="shop">◇ <span>Магазин</span></button>
+        <button class="nav" data-section="market">⇄ <span>Рынок</span></button>
+        <button class="nav" data-section="quests">✳ <span>Задания</span></button>
+        <button class="nav" data-section="friends">♡ <span>Друзья</span></button>
+        <button class="nav" data-section="settings">⚙ <span>Настройки</span></button>
+      </nav>
+      <div class="side-foot">Lavender Dream · 2.0</div>
+    </aside>
+    <main>
+      <header><div><div class="eyebrow">LAVENDER DREAM ECONOMY</div><h1 id="page-title">Главная</h1></div><div class="avatar" id="avatar">L</div></header>
+      <section id="content">
+        <div class="welcome"><div><div class="eyebrow light">ТВОЁ ПРОСТРАНСТВО</div><h2 id="hello">Добро пожаловать</h2><p>Твоя игровая экономика — в одном месте.</p></div><div class="coin-art">Ł</div></div>
+        <div class="stats-grid">
+          <article class="stat-card balance"><span>Баланс</span><strong id="balance">—</strong><small>LD Coin</small></article>
+          <article class="stat-card"><span>Уровень</span><strong id="level">—</strong><small id="xp">Опыт профиля</small></article>
+          <article class="stat-card"><span>Питомцы</span><strong id="pets">—</strong><small id="active-pets">Активных</small></article>
+        </div>
+        <div class="section-head"><div><div class="eyebrow">БЫСТРЫЕ ДЕЙСТВИЯ</div><h2>Твой следующий шаг</h2></div></div>
+        <div class="actions"><button id="bank-btn" class="action primary">Получить награду банка <span>↗</span></button><button id="work-btn" class="action">Завершить смену <span>→</span></button></div>
+        <div id="notice" class="notice" hidden></div>
+      </section>
+      <footer>Система единой экономики LDCoin</footer>
+    </main>
+  </div>
+  <script src="./assets/app.js"></script>
+</body>
+</html>
