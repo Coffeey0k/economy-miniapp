@@ -2,10 +2,8 @@ import asyncio
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
-from sqlalchemy import select
 from .config import settings
-from .db import SessionLocal, Base, engine
-from . import models
+from .db import SessionLocal
 from .services import get_or_create_user, claim_bank, claim_work, get_stats
 
 dp = Dispatcher()
@@ -78,7 +76,6 @@ async def stats(message: Message):
 async def main():
     if not settings.bot_token:
         raise RuntimeError("BOT_TOKEN не задан в .env")
-    Base.metadata.create_all(bind=engine)
     bot = Bot(settings.bot_token)
     await dp.start_polling(bot)
 
