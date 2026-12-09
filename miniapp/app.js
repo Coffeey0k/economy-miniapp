@@ -17,6 +17,7 @@ function card(title,body,sub=""){return '<article class="stat-card"><span>'+esc(
 function empty(text){return '<article class="stat-card"><span>'+esc(text)+'</span></article>';}
 async function home(){
   const m=await api("/me"); me=m;
+  $("content").innerHTML='<div class="welcome"><div><div class="eyebrow light">ТВОЁ ПРОСТРАНСТВО</div><h2 id="hello">Добро пожаловать</h2><p>Твоя игровая экономика — в одном месте.</p></div><div class="coin-art">Ł</div></div><div class="stats-grid"><article class="stat-card balance"><span>Баланс</span><strong id="balance">—</strong><small>LD Coin</small></article><article class="stat-card"><span>Уровень</span><strong id="level">—</strong><small id="xp">Опыт профиля</small></article><article class="stat-card"><span>Питомцы</span><strong id="pets">—</strong><small id="active-pets">Активных</small></article></div><div class="section-head"><div><div class="eyebrow">ПРОФЕССИЯ</div><h2>Работа</h2></div></div><div class="actions"><select id="job-select" class="action"></select><button id="job-btn" class="action">Выбрать профессию</button></div><div class="section-head"><div><div class="eyebrow">БЫСТРЫЕ ДЕЙСТВИЯ</div><h2>Твой следующий шаг</h2></div></div><div class="actions"><button id="bank-btn" class="action primary">Получить награду банка <span>↗</span></button><button id="work-btn" class="action">Завершить смену <span>→</span></button></div>';
   $("hello").textContent="Привет, "+(m.name||"пользователь")+"!";
   $("balance").textContent=Number(m.balance).toLocaleString("ru-RU");
   $("level").textContent=m.level;
@@ -26,8 +27,11 @@ async function home(){
   $("avatar").textContent=(m.name||"L").slice(0,1).toUpperCase();
   if(m.is_owner && !$("admin-nav")){
     const nav=document.createElement("button");nav.id="admin-nav";nav.className="nav";nav.dataset.section="admin";nav.innerHTML="▥ <span>Статистика</span>";
-    $("navigation").append(nav);nav.addEventListener("click",()=>openSection("admin"));
+    $("navigation").append(nav);
   }
+  const jobs=await api("/jobs");
+  $("job-select").innerHTML=jobs.map(j=>'<option value="'+esc(j.key)+'" '+(j.key===m.job?'selected':'')+'>'+esc(j.name)+' — '+Number(j.salary).toLocaleString("ru-RU")+' LD / '+j.cooldown+' ч</option>').join("");
+  $("job-btn").textContent=m.job ? "Профессия: "+m.job : "Устроиться · 1 000 LD";
   $("content").hidden=false;
 }
 async function renderSection(section){
@@ -64,8 +68,12 @@ async function showAdmin(){
   const bars=s.daily_events.map(x=>'<div class="bar-col"><div class="bar" style="height:'+Math.max(3,x.count/max*100)+'%"></div><small>'+esc(x.date.slice(5))+'</small></div>').join("");
   $("content").innerHTML='<div class="stats-grid">'+card("Всего пользователей",s.total_users,"Зарегистрировано")+card("Активных за сутки",s.active_today,"Уникальные пользователи")+card("Действий за сутки",s.events_today,"События")+'</div><article class="stat-card chart-card"><span>Активность за 7 дней</span><div class="chart">'+bars+'</div></article>';
 }
-$("bank-btn").addEventListener("click",async()=>{try{const r=await api("/bank",{method:"POST"});notice("Банк начислил "+r.amount+" LD Coin.");await home();}catch(e){notice(e.message);}});
-$("work-btn").addEventListener("click",async()=>{try{const r=await api("/work",{method:"POST"});notice("За смену начислено "+r.amount+" LD Coin.");await home();}catch(e){notice(e.message);}});
+$("content").addEventListener("click",async e=>{
+  const id=e.target.closest("button")?.id;
+  if(id==="bank-btn"){try{const r=await api("/bank",{method:"POST"});notice("Банк начислил "+r.amount+" LD Coin.");await home();}catch(err){notice(err.message);}}
+  if(id==="work-btn"){try{const r=await api("/work",{method:"POST"});notice("За смену начислено "+r.amount+" LD Coin.");await home();}catch(err){notice(err.message);}}
+  if(id==="job-btn"){try{await api("/jobs/select",{method:"POST",body:JSON.stringify({job_key:$("job-select").value})});notice("Профессия выбрана.");await home();}catch(err){notice(err.message);}}
+});
 $("navigation").addEventListener("click",e=>{const btn=e.target.closest(".nav");if(btn)openSection(btn.dataset.section||"home");});
 async function load(){
   if(!initData){notice("Открой Mini App через Telegram-бота, чтобы авторизоваться.");return;}
