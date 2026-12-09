@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramUnauthorizedError
 from aiogram.filters import CommandStart, Command
@@ -86,7 +87,16 @@ async def main():
             "Telegram rejected BOT_TOKEN. Set a valid token from @BotFather in the Render environment, then redeploy."
         ) from exc
     print(f"LDCoin bot authorized: @{identity.username} (id={identity.id})", flush=True)
-    await dp.start_polling(bot)
+    # Polling cannot coexist with a webhook; remove any stale webhook before getUpdates.
+    await bot.delete_webhook(drop_pending_updates=False)
+    print("Telegram webhook cleared; starting long polling...", flush=True)
+    try:
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    except Exception:
+        logging.exception("Telegram polling stopped with an error")
+        raise
+    finally:
+        await bot.session.close()
 
 if __name__ == "__main__":
     asyncio.run(main())
