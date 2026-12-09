@@ -1,5 +1,6 @@
-import asyncio
 import logging
+import hashlib
+
 from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramUnauthorizedError
 from aiogram.filters import CommandStart, Command
@@ -10,6 +11,12 @@ from .services import get_or_create_user, claim_bank, claim_work, get_stats
 
 dp = Dispatcher()
 
+
+def webhook_secret() -> str:
+    # Stable Telegram-compatible secret; no extra Render variable is required.
+    return hashlib.sha256(settings.bot_token.encode()).hexdigest()
+
+
 def menu():
     return ReplyKeyboardMarkup(keyboard=[
         [KeyboardButton(text="Банк"), KeyboardButton(text="Баланс")],
@@ -17,8 +24,10 @@ def menu():
         [KeyboardButton(text="Открыть LDCoin", web_app=WebAppInfo(url=settings.webapp_url))]
     ], resize_keyboard=True)
 
+
 def load_user(message: Message, db):
     return get_or_create_user(db, message.from_user.model_dump(exclude_none=True))
+
 
 @dp.message(CommandStart())
 async def start(message: Message):
@@ -29,6 +38,7 @@ async def start(message: Message):
             f"Добро пожаловать в LDCoin 2.0, {user.first_name or 'пользователь'}!\n"
             "Твой игровой профиль и экономика находятся в одном месте.",
             reply_markup=menu())
+
 
 @dp.message(Command("bank"))
 @dp.message(F.text.casefold() == "банк")
@@ -42,12 +52,14 @@ async def bank(message: Message):
             db.rollback()
             await message.answer(str(e))
 
+
 @dp.message(Command("balance"))
 @dp.message(F.text.casefold() == "баланс")
 async def balance(message: Message):
     with SessionLocal() as db:
         user = load_user(message, db); db.commit()
         await message.answer(f"💜 Твой баланс: {user.wallet.balance:,} LD Coin".replace(",", " "))
+
 
 @dp.message(Command("work"))
 @dp.message(F.text.casefold() == "работать")
@@ -61,11 +73,13 @@ async def work(message: Message):
             db.rollback()
             await message.answer(str(e))
 
+
 @dp.message(F.text.casefold() == "профиль")
 async def profile(message: Message):
     with SessionLocal() as db:
         user = load_user(message, db); db.commit()
         await message.answer(f"👤 {user.profile.display_name or user.first_name}\nУровень: {user.profile.level}\nБаланс: {user.wallet.balance:,} LD".replace(",", " "))
+
 
 @dp.message(Command("stats"))
 async def stats(message: Message):
@@ -75,28 +89,23 @@ async def stats(message: Message):
         data = get_stats(db)
         await message.answer(f"📊 LDCoin — статистика\nВсего пользователей: {data['total_users']}\nАктивных за сутки: {data['active_today']}\nДействий за сутки: {data['events_today']}")
 
-async def main():
+
+async def configure_webhook(bot: Bot):
     if not settings.bot_token:
-        raise RuntimeError("BOT_TOKEN не задан в .env")
-    bot = Bot(settings.bot_token)
+        raise RuntimeError("BOT_TOKEN не задан в Render Environment")
+    if not settings.webapp_url.startswith("https://"):
+        raise RuntimeError("WEBAPP_URL должен содержать публичный HTTPS-адрес Render-сервиса")
     try:
         identity = await bot.get_me()
     except TelegramUnauthorizedError as exc:
-        await bot.session.close()
-        raise RuntimeError(
-            "Telegram rejected BOT_TOKEN. Set a valid token from @BotFather in the Render environment, then redeploy."
-        ) from exc
-    print(f"LDCoin bot authorized: @{identity.username} (id={identity.id})", flush=True)
-    # Polling cannot coexist with a webhook; remove any stale webhook before getUpdates.
-    await bot.delete_webhook(drop_pending_updates=False)
-    print("Telegram webhook cleared; starting long polling...", flush=True)
-    try:
-        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
-    except Exception:
-        logging.exception("Telegram polling stopped with an error")
-        raise
-    finally:
-        await bot.session.close()
-
-if __name__ == "__main__":
-    asyncio.run(main())
+        raise RuntimeError("Telegram отклонил BOT_TOKEN. Проверь токен в Render Environment.") from exc
+    url = settings.webapp_url.rstrip("/") + "/telegram/webhook"
+    await bot.set_webhook(
+        url=url,
+        secret_token=webhook_secret(),
+        allowed_updates=dp.resolve_used_update_types(),
+        drop_pending_updates=False,
+    )
+    info = await bot.get_webhook_info()
+    logging.info("Telegram bot authorized: @%s (id=%s)", identity.username, identity.id)
+    logging.info("Telegram webhook active: %s; pending updates: %s", info.url, info.pending_update_count)
