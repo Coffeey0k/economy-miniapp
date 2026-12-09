@@ -5,8 +5,6 @@ backfills Telegram IDs when a recognizable legacy column is available.
 Rows whose Telegram ID cannot be identified remain in place with NULL
 telegram_id and can no longer block new registrations.
 """
-import re
-
 import sqlalchemy as sa
 from alembic import op
 
@@ -54,7 +52,7 @@ def upgrade():
 
     # Backfill Telegram IDs from common legacy column names. Only numeric
     # values are copied, so arbitrary text/usernames are never cast.
-    aliases = ("tg_id", "telegram_user_id", "telegramid", "user_id")
+    aliases = ("tg_id", "telegram_user_id", "telegramid")
     for alias in aliases:
         if alias in columns:
             quoted = '"' + alias.replace('"', '""') + '"'
@@ -116,8 +114,17 @@ def upgrade():
         if not id_indexes:
             op.create_index("uq_users_id_legacy", "users", ["id"], unique=True)
 
-    # Make newly-added descriptive/timestamp fields non-null only after
-    # defaults have populated existing records. Leave telegram_id nullable
+    # Fill nullable values in columns that may already have existed in an
+    # older schema before enforcing the current model's non-null contract.
+    bind.execute(sa.text("""
+        UPDATE users
+        SET first_name = COALESCE(first_name, ''),
+            status = COALESCE(status, 'active'),
+            created_at = COALESCE(created_at, CURRENT_TIMESTAMP),
+            last_seen_at = COALESCE(last_seen_at, CURRENT_TIMESTAMP)
+    """))
+
+    # Make descriptive/timestamp fields non-null. Leave telegram_id nullable
     # for legacy rows where no Telegram identifier can safely be recovered.
     for name in ("id", "first_name", "status", "created_at", "last_seen_at"):
         op.alter_column("users", name, nullable=False)
