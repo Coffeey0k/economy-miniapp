@@ -44,7 +44,7 @@ async def main():
         for task in done:
             error = task.exception()
             if error:
-                logging.exception("%s task failed", task.get_name(), exc_info=error)
+                logging.error("%s task failed: %s", task.get_name(), error, exc_info=(type(error), error, error.__traceback__))
                 raise error
         # A clean stop of either long-running process should stop the container too.
         for task in pending:
