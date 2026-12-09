@@ -1,5 +1,6 @@
 import logging
 import hashlib
+import os
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramUnauthorizedError
@@ -12,6 +13,11 @@ from .services import get_or_create_user, claim_bank, claim_work, get_stats
 dp = Dispatcher()
 
 
+def public_app_url() -> str:
+    # Render provides this automatically for deployed Web Services.
+    return (os.getenv("RENDER_EXTERNAL_URL") or settings.webapp_url).rstrip("/")
+
+
 def webhook_secret() -> str:
     # Stable Telegram-compatible secret; no extra Render variable is required.
     return hashlib.sha256(settings.bot_token.encode()).hexdigest()
@@ -21,7 +27,7 @@ def menu():
     return ReplyKeyboardMarkup(keyboard=[
         [KeyboardButton(text="Банк"), KeyboardButton(text="Баланс")],
         [KeyboardButton(text="Работать"), KeyboardButton(text="Профиль")],
-        [KeyboardButton(text="Открыть LDCoin", web_app=WebAppInfo(url=settings.webapp_url))]
+        [KeyboardButton(text="Открыть LDCoin", web_app=WebAppInfo(url=public_app_url()))]
     ], resize_keyboard=True)
 
 
@@ -93,13 +99,14 @@ async def stats(message: Message):
 async def configure_webhook(bot: Bot):
     if not settings.bot_token:
         raise RuntimeError("BOT_TOKEN не задан в Render Environment")
-    if not settings.webapp_url.startswith("https://"):
+    base_url = public_app_url()
+    if not base_url.startswith("https://"):
         raise RuntimeError("WEBAPP_URL должен содержать публичный HTTPS-адрес Render-сервиса")
     try:
         identity = await bot.get_me()
     except TelegramUnauthorizedError as exc:
         raise RuntimeError("Telegram отклонил BOT_TOKEN. Проверь токен в Render Environment.") from exc
-    url = settings.webapp_url.rstrip("/") + "/telegram/webhook"
+    url = base_url + "/telegram/webhook"
     await bot.set_webhook(
         url=url,
         secret_token=webhook_secret(),
