@@ -3,42 +3,72 @@ tg?.ready();
 tg?.expand();
 const initData = tg?.initData || "";
 const $ = (id) => document.getElementById(id);
+let me = null;
+const titles = {home:"Главная",profile:"Профиль",inventory:"Инвентарь",pets:"Питомцы",shop:"Магазин",market:"Рынок",quests:"Задания",friends:"Друзья",settings:"Настройки",admin:"Статистика"};
 async function api(path, options={}) {
-  const response = await fetch("/api"+path, { ...options, headers: { "Content-Type":"application/json", "X-Telegram-Init-Data":initData, ...(options.headers||{}) }});
+  const response = await fetch("/api"+path, { ...options, headers: {"Content-Type":"application/json","X-Telegram-Init-Data":initData,...(options.headers||{})}});
   const data = await response.json().catch(()=>({detail:"Не удалось прочитать ответ сервера"}));
-  if (!response.ok) throw new Error(data.detail || "Ошибка запроса");
+  if(!response.ok) throw new Error(data.detail || "Ошибка запроса");
   return data;
 }
-function notice(text){$("notice").hidden=false;$("notice").textContent=text;}
-async function showAdmin(){
-  try{
-    const s=await api("/admin/stats");
-    const panel=$("admin-panel");panel.hidden=false;
-    const max=Math.max(1,...s.daily_events.map(x=>x.count));
-    const bars=s.daily_events.map(x=>'<div class="bar-col"><div class="bar" style="height:'+Math.max(3,x.count/max*100)+'%"></div><small>'+x.date.slice(5)+'</small></div>').join("");
-    panel.innerHTML='<div class="section-head"><div><div class="eyebrow">OWNER ANALYTICS</div><h2>Использование LDCoin</h2></div></div><div class="stats-grid"><article class="stat-card"><span>Всего пользователей</span><strong>'+s.total_users+'</strong></article><article class="stat-card"><span>Активных за сутки</span><strong>'+s.active_today+'</strong></article><article class="stat-card"><span>Действий за сутки</span><strong>'+s.events_today+'</strong></article></div><article class="stat-card chart-card"><span>Активность за 7 дней</span><div class="chart">'+bars+'</div></article>';
-    $("page-title").textContent="Статистика";
-    panel.scrollIntoView({behavior:"smooth",block:"start"});
-  }catch(e){notice(e.message);}
+function notice(text){const n=$("notice");n.hidden=false;n.textContent=text;}
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function card(title,body,sub=""){return '<article class="stat-card"><span>'+esc(title)+'</span><strong>'+esc(body)+'</strong><small>'+esc(sub)+'</small></article>';}
+function empty(text){return '<article class="stat-card"><span>'+esc(text)+'</span></article>';}
+async function home(){
+  const m=await api("/me"); me=m;
+  $("hello").textContent="Привет, "+(m.name||"пользователь")+"!";
+  $("balance").textContent=Number(m.balance).toLocaleString("ru-RU");
+  $("level").textContent=m.level;
+  $("xp").textContent=Number(m.xp).toLocaleString("ru-RU")+" XP";
+  $("pets").textContent=m.pets;
+  $("active-pets").textContent=m.active_pets+" активных";
+  $("avatar").textContent=(m.name||"L").slice(0,1).toUpperCase();
+  if(m.is_owner && !$("admin-nav")){
+    const nav=document.createElement("button");nav.id="admin-nav";nav.className="nav";nav.dataset.section="admin";nav.innerHTML="▥ <span>Статистика</span>";
+    $("navigation").append(nav);nav.addEventListener("click",()=>openSection("admin"));
+  }
+  $("content").hidden=false;
 }
+async function renderSection(section){
+  if(section==="home"){await home();return;}
+  if(section==="profile"){
+    const m=me||await api("/me");
+    $("content").innerHTML='<div class="stats-grid">'+card("Имя",m.name||"—","Публичный профиль")+card("Уровень",m.level,m.xp+" XP")+card("Баланс",Number(m.balance).toLocaleString("ru-RU"),"LD Coin")+'</div><div class="section-head"><div><div class="eyebrow">ПЕРЕВОД</div><h2>Отправить LD Coin</h2></div></div><form id="transfer-form" class="actions"><input id="recipient" type="number" min="1" placeholder="Telegram ID получателя" required><input id="amount" type="number" min="1" max="200000" placeholder="Сумма" required><button class="action primary" type="submit">Перевести <span>↗</span></button></form>';
+    $("transfer-form").addEventListener("submit",async e=>{e.preventDefault();try{const r=await api("/transfers",{method:"POST",body:JSON.stringify({recipient_telegram_id:Number($("recipient").value),amount:Number($("amount").value)})});notice("Перевод выполнен. Остаток: "+Number(r.balance).toLocaleString("ru-RU")+" LD");await home();}catch(err){notice(err.message);}});
+    return;
+  }
+  const endpoints={inventory:"/inventory",pets:"/pets",shop:"/shop",market:"/market",quests:"/quests",friends:"/friends"};
+  if(endpoints[section]){
+    const rows=await api(endpoints[section]);
+    const labels={inventory:["name","quantity"],pets:["name","rarity"],shop:["name","price"],market:["title","unit_price"],quests:["title","description"],friends:["status","requester_id"]};
+    const [main,secondary]=labels[section];
+    $("content").innerHTML='<div class="section-head"><div><div class="eyebrow">L D C O I N</div><h2>'+esc(titles[section])+'</h2></div></div><div class="stats-grid">'+(rows.length?rows.map(x=>card(x[main]??"—",x[secondary]??"",section==="pets"?(x.active?"Активен":"Не активен"):"")).join(""):empty("Здесь пока пусто."))+'</div>';
+    return;
+  }
+  if(section==="settings"){
+    $("content").innerHTML='<div class="section-head"><div><div class="eyebrow">ПРИЛОЖЕНИЕ</div><h2>Настройки</h2></div></div><article class="stat-card"><span>Тема интерфейса</span><strong>Системная</strong><small>Настройка темы профиля будет подключена к сохранённым настройкам аккаунта.</small></article><article class="stat-card"><span>Авторизация</span><strong>Telegram Web App</strong><small>Данные аккаунта передаются через подпись Telegram.</small></article>';
+    return;
+  }
+  if(section==="admin"){await showAdmin();return;}
+}
+async function openSection(section){
+  document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.section===section));
+  $("page-title").textContent=titles[section]||"LDCoin";
+  $("notice").hidden=true;
+  try{await renderSection(section);}catch(e){notice(e.message);}
+}
+async function showAdmin(){
+  const s=await api("/admin/stats");
+  const max=Math.max(1,...s.daily_events.map(x=>x.count));
+  const bars=s.daily_events.map(x=>'<div class="bar-col"><div class="bar" style="height:'+Math.max(3,x.count/max*100)+'%"></div><small>'+esc(x.date.slice(5))+'</small></div>').join("");
+  $("content").innerHTML='<div class="stats-grid">'+card("Всего пользователей",s.total_users,"Зарегистрировано")+card("Активных за сутки",s.active_today,"Уникальные пользователи")+card("Действий за сутки",s.events_today,"События")+'</div><article class="stat-card chart-card"><span>Активность за 7 дней</span><div class="chart">'+bars+'</div></article>';
+}
+$("bank-btn").addEventListener("click",async()=>{try{const r=await api("/bank",{method:"POST"});notice("Банк начислил "+r.amount+" LD Coin.");await home();}catch(e){notice(e.message);}});
+$("work-btn").addEventListener("click",async()=>{try{const r=await api("/work",{method:"POST"});notice("За смену начислено "+r.amount+" LD Coin.");await home();}catch(e){notice(e.message);}});
+$("navigation").addEventListener("click",e=>{const btn=e.target.closest(".nav");if(btn)openSection(btn.dataset.section||"home");});
 async function load(){
   if(!initData){notice("Открой Mini App через Telegram-бота, чтобы авторизоваться.");return;}
-  try{
-    const me=await api("/me");
-    $("hello").textContent="Привет, "+(me.name||"пользователь")+"!";
-    $("balance").textContent=Number(me.balance).toLocaleString("ru-RU");
-    $("level").textContent=me.level;
-    $("xp").textContent=Number(me.xp).toLocaleString("ru-RU")+" XP";
-    $("pets").textContent=me.pets;
-    $("active-pets").textContent=me.active_pets+" активных";
-    $("avatar").textContent=(me.name||"L").slice(0,1).toUpperCase();
-    if(me.is_owner && !$("admin-nav")){
-      const nav=document.createElement("button");nav.id="admin-nav";nav.className="nav";nav.innerHTML="▥ <span>Статистика</span>";
-      $("navigation").append(nav);nav.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.remove("active"));nav.classList.add("active");showAdmin();});
-    }
-  }catch(e){notice(e.message);}
+  try{await home();}catch(e){notice(e.message);}
 }
-$("bank-btn").addEventListener("click",async()=>{try{const r=await api("/bank",{method:"POST"});notice("Банк начислил "+r.amount+" LD Coin.");await load();}catch(e){notice(e.message);}});
-$("work-btn").addEventListener("click",async()=>{try{const r=await api("/work",{method:"POST"});notice("За смену начислено "+r.amount+" LD Coin.");await load();}catch(e){notice(e.message);}});
-document.querySelectorAll(".nav").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.remove("active"));btn.classList.add("active");const title=btn.querySelector("span").textContent;$("page-title").textContent=title;if(btn.dataset.section!=="home")notice("Раздел «"+title+"» уже включён в структуру приложения; его рабочие сценарии будут расширяться следующими обновлениями.");else $("notice").hidden=true;}));
 load();
