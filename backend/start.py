@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import logging
 from pathlib import Path
 
 import uvicorn
@@ -30,9 +31,30 @@ async def run_api():
 
 
 async def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     migrate_database()
-    print("Starting LDCoin API and Telegram bot...", flush=True)
-    await asyncio.gather(run_api(), run_bot())
+    print("Database migrations completed.", flush=True)
+    print("Starting LDCoin API and Telegram bot in the same service...", flush=True)
+    api_task = asyncio.create_task(run_api(), name="fastapi")
+    bot_task = asyncio.create_task(run_bot(), name="telegram-bot")
+    try:
+        done, pending = await asyncio.wait(
+            {api_task, bot_task}, return_when=asyncio.FIRST_EXCEPTION
+        )
+        for task in done:
+            error = task.exception()
+            if error:
+                logging.exception("%s task failed", task.get_name(), exc_info=error)
+                raise error
+        # A clean stop of either long-running process should stop the container too.
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+    finally:
+        for task in (api_task, bot_task):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(api_task, bot_task, return_exceptions=True)
 
 
 if __name__ == "__main__":
