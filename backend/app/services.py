@@ -30,6 +30,16 @@ def get_or_create_user(db: Session, tg_user: dict) -> User:
         user.first_name = tg_user.get("first_name") or ""
         user.last_name = tg_user.get("last_name")
         user.last_seen_at = utcnow()
+        # Legacy accounts may predate profile and wallet creation.
+        if user.profile is None:
+            user.profile = Profile(display_name=user.first_name)
+        if user.wallet is None:
+            user.wallet = Wallet(balance=0)
+        if db.get(UserSettings, user.id) is None:
+            db.add(UserSettings(user_id=user.id))
+        if db.get(UserPrivacy, user.id) is None:
+            db.add(UserPrivacy(user_id=user.id))
+        db.flush()
         return user
     user = User(telegram_id=int(tg_user["id"]), username=tg_user.get("username"),
                 first_name=tg_user.get("first_name") or "", last_name=tg_user.get("last_name"))
